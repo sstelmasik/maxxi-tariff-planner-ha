@@ -1,0 +1,16 @@
+__pycache__/
+*.py[cod]
+*.zip
+.DS_Store
+.env
+.env.*
+.maxxi_tariff_planner/
+**/*.sqlite3
+**/*.sqlite3-*
+**/session.json
+**/session.json.lock
+.sess-*.tmp
+**/app-client-api-key
+**/runtime.json
+**/ha-token
+**/planner-inputs.json

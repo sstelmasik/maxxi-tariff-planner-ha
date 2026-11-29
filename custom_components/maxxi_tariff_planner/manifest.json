@@ -1,0 +1,15 @@
+{
+  "domain": "maxxi_tariff_planner",
+  "name": "MaxxiCharge Tariff Planner",
+  "codeowners": ["@sstelmasik"],
+  "config_flow": true,
+  "dependencies": [
+    "frontend",
+    "panel_custom",
+    "websocket_api"
+  ],
+  "documentation": "https://github.com/sstelmasik/maxxi-tariff-planner-ha",
+  "iot_class": "cloud_polling",
+  "issue_tracker": "https://github.com/sstelmasik/maxxi-tariff-planner-ha/issues",
+  "version": "1.0.0-rc1"
+}

@@ -1,0 +1,20 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "MaxxiCharge tariff planner",
+        "description": "Sets up the local MaxxiCharge schedule planner. It reads Maxxisun app-cloud history and Home Assistant forecast data read-only; nothing is written to the CCU by default.",
+        "data": {
+          "readonly_app_access": "I allow read-only Maxxisun app-cloud access"
+        }
+      }
+    },
+    "error": {
+      "readonly_required": "Explicit read-only consent is required to continue.",
+      "invalid_private_files": "The private planner files are missing or invalid. Check the .maxxi_tariff_planner directory layout, file permissions and saved session as described in the README."
+    },
+    "abort": {
+      "already_configured": "[%key:common::config_flow::abort::already_configured_service%]"
+    }
+  }
+}
