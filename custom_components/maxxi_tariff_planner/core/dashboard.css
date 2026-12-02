@@ -337,6 +337,15 @@ input[type="checkbox"] {
     stroke-width: 2.5;
 }
 
+.chart-model {
+    vector-effect: non-scaling-stroke;
+    stroke-width: 2;
+}
+
+.chart-model.model-load { stroke: var(--ink); stroke-dasharray: 7 3; }
+.chart-model.model-grid { stroke: var(--ink); stroke-dasharray: 2 3; }
+.chart-model.model-battery { stroke: color-mix(in srgb, var(--ink) 40%, #249852); }
+
 .chart-tick {
     fill: var(--ink);
     font-family: var(--ui);
@@ -385,6 +394,17 @@ input[type="checkbox"] {
 .swatch.pv-stored {
     border-top: 2px solid #17647a;
 }
+
+.swatch.model-load,
+.swatch.model-grid,
+.swatch.model-battery {
+    height: 0;
+    border-radius: 0;
+}
+
+.swatch.model-load { border-top: 2px dashed var(--ink); }
+.swatch.model-grid { border-top: 2px dotted var(--ink); }
+.swatch.model-battery { border-top: 2px solid color-mix(in srgb, var(--ink) 40%, #249852); }
 
 .swatch.charge {
     background: #bfe3c9;

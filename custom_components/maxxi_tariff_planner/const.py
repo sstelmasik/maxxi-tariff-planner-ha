@@ -12,5 +12,5 @@ WS_ACTIONS = frozenset(
 )
 
 ASSETS_URL = '/maxxi-tariff-planner-assets'
-PANEL_JS_VERSION = '1.0.0-rc1.1'
+PANEL_JS_VERSION = '1.0.0-rc2'
 READER_TIMEOUT = 20

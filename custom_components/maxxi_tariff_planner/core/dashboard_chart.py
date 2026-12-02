@@ -1,4 +1,4 @@
-"""Proposed-schedule price and solar chart as inline SVG; no scripts."""
+"""Proposed-schedule price, solar and battery charts as inline SVG."""
 import math
 from datetime import timedelta
 from html import escape
@@ -37,6 +37,87 @@ def _step_path(values, x, y):
             commands.append(f'V {y(value):.2f}')
         commands.append(f'H {x(index + 1):.2f}')
     return ' '.join(commands)
+
+
+def _consumption_chart(report, rows, x, bands, axis):
+    series = []
+    for key, css, label in (
+        ('load_kwh', 'model-load', 'Modeled household demand'),
+        ('grid_household_kwh', 'model-grid', 'Modeled grid use by house'),
+    ):
+        values = _series(rows, key, 1000, nonnegative=True)
+        if values is not None:
+            series.append((css, label, values))
+    start = _series(rows[:1], 'battery_start_kwh', 1, nonnegative=True)
+    ends = _series(rows, 'battery_end_kwh', 1, nonnegative=True)
+    battery = start + ends if start is not None and ends is not None else None
+    if not series and battery is None:
+        return '', ''
+
+    def y(value, peak):
+        return _Y1 - (_Y1 - _Y0) * (value / peak)
+
+    grid = []
+    for fraction in (0, 0.25, 0.5, 0.75, 1):
+        ty = y(fraction, 1)
+        grid.append(
+            f'<line class="chart-grid" x1="{_X0:.2f}" '
+            f'x2="{_X1:.2f}" y1="{ty:.2f}" y2="{ty:.2f}"/>'
+        )
+
+    def ticks(peak, unit, *, right=False):
+        tx = _X1 + 7 if right else _X0 - 6
+        anchor = 'start' if right else 'end'
+        return (
+            f'<text class="chart-tick" x="{_X1 + 7 if right else _X0:.2f}" '
+            f'y="12">{unit}</text>'
+            + ''.join(
+                f'<text class="chart-tick" x="{tx:.2f}" '
+                f'y="{y(fraction, 1) + 4:.2f}" text-anchor="{anchor}">'
+                f'{peak * fraction:.3g}</text>'
+                for fraction in (0, 0.25, 0.5, 0.75, 1)
+            )
+        )
+
+    plots = []
+    items = []
+    if series:
+        peak = max(max(values) for _, _, values in series) or 1
+        plots.append(ticks(peak, 'Wh / 15 min'))
+        for css, label, values in series:
+            path = _step_path(values, x, lambda value: y(value, peak))
+            plots.append(f'<path class="chart-model {css}" d="{path}" fill="none"/>')
+            items.append((css, label))
+    if battery is not None:
+        options = report.get('battery_options')
+        capacity = (
+            _series([options], 'usable_capacity_kwh', 1, nonnegative=True)
+            if isinstance(options, dict) else None
+        )
+        peak = max(max(battery), capacity[0] if capacity else 0) or 1
+        plots.append(ticks(peak, 'kWh', right=True))
+        points = ' '.join(
+            f'{x(index):.2f},{y(value, peak):.2f}'
+            for index, value in enumerate(battery)
+        )
+        plots.append(
+            f'<polyline class="chart-model model-battery" points="{points}" fill="none"/>'
+        )
+        items.append(('model-battery', 'Modeled battery energy'))
+    labels = ', '.join(label for _, label in items)
+    svg = (
+        '<h3>Modeled demand &amp; battery</h3>'
+        '<svg class="price-chart" viewBox="0 0 794 255" '
+        'role="img" aria-labelledby="model-title model-desc">'
+        '<title id="model-title">Modeled demand and battery</title>'
+        f'<desc id="model-desc">{labels}. Draft estimates, not measured data.</desc>'
+        + ''.join(grid + bands + plots + axis) + '</svg>'
+    )
+    legend = '<p class="chart-legend">' + ''.join(
+        f'<span class="legend-item"><span class="swatch {css}"></span>{label}</span>'
+        for css, label in items
+    ) + '</p>'
+    return svg, legend
 
 
 def price_chart(report, timezone, *, show_windows):
@@ -203,7 +284,10 @@ def price_chart(report, timezone, *, show_windows):
         desc += ' ' + ' '.join(
             f'{label}: {total:.2f} kWh.' for _, label, _, total in solar
         )
-    view = '0 0 794 255' if solar else _VIEW
+    model_svg, model_legend = _consumption_chart(
+        report, rows, x, bands, axis
+    )
+    view = '0 0 794 255' if solar or model_svg else _VIEW
     svg = (
         f'<svg class="price-chart" viewBox="{view}" '
         'role="img" aria-labelledby="price-title price-desc">'
@@ -252,6 +336,11 @@ def price_chart(report, timezone, *, show_windows):
     notes.append(
         'Chart shows the proposed schedule, not a live status.'
     )
+    if model_svg:
+        notes.append(
+            'Demand and battery traces are modeled, not measured. '
+            'Grid use by the house excludes battery charging.'
+        )
     if solar:
         notes.append(
             'The model uses solar for household demand first; battery '
@@ -260,9 +349,10 @@ def price_chart(report, timezone, *, show_windows):
     return (
         '<h3>Grid price &amp; schedule</h3>'
         '<div class="chart-scroll" tabindex="0" role="region" '
-        'aria-label="Grid price and proposed schedule chart">'
-        + svg + '</div>'
+        'aria-label="Grid price, proposed schedule and model charts">'
+        + svg
         + '<p class="chart-legend">' + ''.join(legend) + '</p>'
+        + model_svg + model_legend + '</div>'
         + f'<p class="chart-range">Min {min(prices):.2f} / max '
           f'{max(prices):.2f} ct/kWh.</p>'
         + ''.join(

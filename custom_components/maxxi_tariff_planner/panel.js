@@ -4,7 +4,7 @@
    to the admin-only maxxi_tariff_planner/panel websocket command. */
 
 const WS_TYPE = 'maxxi_tariff_planner/panel';
-const CSS_URL = '/maxxi-tariff-planner-assets/dashboard.css';
+const CSS_URL = '/maxxi-tariff-planner-assets/dashboard.css?v=1.0.0-rc2';
 
 class MaxxiTariffPlannerPanel extends HTMLElement {
   constructor() {

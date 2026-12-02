@@ -32,6 +32,9 @@ are specific to this repository.
   22:45 Europe/Berlin. The admin-only **MaxxiCharge** sidebar shows the
   proposed schedule, price/solar chart, CCU status and recent draft
   attempts. A successful draft ends retries for that target date.
+- Below the tariff chart, modeled household demand, household grid use
+  (excluding battery charging), and battery energy share the same time
+  axis. These are draft estimates, not live measurements.
 - **Nothing is written to the CCU by default.** In the **MaxxiCharge**
   sidebar, admins can enable **Manual Apply** to review a draft and
   send its schedule to the CCU. **Auto-apply** and **pending-setting
