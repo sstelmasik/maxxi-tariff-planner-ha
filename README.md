@@ -11,10 +11,9 @@ and service contracts are pinned to that generation). No external
 Python dependencies; the core is vendored under
 `custom_components/maxxi_tariff_planner/core/`.
 
-![Home Assistant MaxxiCharge planner showing a next-day draft with electricity prices, a solar forecast, and proposed charge and hold windows](docs/screenshots/planner-overview.png)
+![Next-day MaxxiCharge draft showing grid prices, solar forecast, charge and hold windows, and an aligned chart of modeled household demand, grid use, and battery energy](docs/screenshots/planner-overview.png)
 
-*Example draft. The cost figures are estimates, and Manual Apply is
-opted in on this installation, not enabled by default.*
+*Example draft. The charts and costs are modeled estimates, not live measurements or billed costs.*
 
 ## Project origins
 
@@ -133,7 +132,7 @@ entry ID for a sensor belonging to that Forecast.Solar installation.
 4. **Settings → Devices & services → Add integration → MaxxiCharge
    Tariff Planner**, tick the read-only app-cloud consent, submit.
 
-   ![MaxxiCharge setup dialog with the read-only app-cloud consent checkbox](docs/screenshots/setup-read-only-consent.png)
+   <img src="docs/screenshots/setup-read-only-consent.png" alt="MaxxiCharge setup dialog with the read-only app-cloud consent checkbox" width="480">
 
 5. A **MaxxiCharge** sidebar entry appears (admins only).
 
