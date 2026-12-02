@@ -2,6 +2,10 @@
 
 Alle relevanten Aenderungen dieses Projekts. Format: Datum, Bereich, Inhalt.
 
+## 2026-12-02 — Diagramme (1.0.0-rc2)
+
+- Das Planungsdiagramm zeigt modellierten Haushaltsverbrauch, Netzbezug des Haushalts und Batterieenergie getrennt von Live-Messwerten.
+
 ## 2026-11-29 — HA-Theme (1.0.0-rc1)
 
 - README beschreibt Ersteinrichtung und optionale CCU-Steuerung direkt fuer Home Assistant.
