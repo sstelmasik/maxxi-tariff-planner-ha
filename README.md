@@ -1,92 +1,114 @@
-# Battery (MaxxiCharge CCU V2) Tariff Planner for Home Assistant
+# Tarifplaner für MaxxiCharge CCU V2 in Home Assistant
 
-A standalone Home Assistant custom integration for the **original
-MaxxiCharge CCU V2** (`type: 2`). It plans next-day charge/hold
-windows from your recorded consumption history, Forecast.Solar PV
-forecasts and an EPEX Spot (Energy-Charts) **Total Price** sensor —
-read-only first, with an explicitly opt-in guarded write path.
+**Deutsch** | [English](README.en.md)
 
-Requires **Home Assistant >= 2026.11.0** (the vendored planner core
-and service contracts are pinned to that generation). No external
-Python dependencies; the core is vendored under
-`custom_components/maxxi_tariff_planner/core/`.
+Eine eigenständige Home-Assistant-Custom-Integration für die
+**originale MaxxiCharge CCU V2** (`type: 2`). Sie plant Lade- und
+Haltefenster für den nächsten Tag anhand des aufgezeichneten
+Haushaltsverbrauchs, der PV-Prognose von Forecast.Solar und der Preise
+eines EPEX-Spot-**Total-Price**-Sensors (Energy-Charts). Standardmäßig
+liest sie nur Daten. Änderungen an der CCU sind abgesichert und müssen
+ausdrücklich aktiviert werden.
 
-![Next-day MaxxiCharge draft showing grid prices, solar forecast, charge and hold windows, and an aligned chart of modeled household demand, grid use, and battery energy](docs/screenshots/planner-overview.png)
+Erfordert **Home Assistant ab Version 2026.11.0**. Es sind keine
+externen Python-Abhängigkeiten nötig; der Planer-Kern wird unter
+`custom_components/maxxi_tariff_planner/core/` mitgeliefert.
 
-*Example draft. The charts and costs are modeled estimates, not live measurements or billed costs.*
+![Entwurf des MaxxiCharge-Planers für den nächsten Tag mit Netzpreisen, Solarprognose, Lade- und Haltefenstern sowie einem ausgerichteten Diagramm des modellierten Haushaltsverbrauchs, des Netzbezugs und der gespeicherten Energie](docs/screenshots/planner-overview.png)
 
-## Project origins
+*Beispielentwurf. Die Diagramme zeigen Modellwerte, keine Live-Messungen. Die Kostenschätzung entspricht nicht deiner Stromabrechnung.*
 
-This Home Assistant integration grew out of **MaxxiChargeV2**, the
-original standalone tariff planner for the MaxxiCharge CCU V2. Its
-planner core is bundled here; the Home Assistant runtime and sidebar
-are specific to this repository.
+## Was die Integration macht
 
-## What it does (and does not)
+- Liest Telemetrie aus der Maxxisun-**App-Cloud**, um den
+  Haushaltsverbrauch aufzuzeichnen. Die Einrichtung erfordert eine
+  ausdrückliche Einwilligung in den lesenden App-Cloud-Zugriff.
+- Versucht zwischen 15:15 und 22:45 Uhr (Europe/Berlin) alle 15 Minuten,
+  einen Entwurf für den nächsten Tag zu erstellen. Die nur für Admins
+  sichtbare **MaxxiCharge**-Seitenleiste zeigt den vorgeschlagenen
+  Zeitplan, das Preis-/Solardiagramm, den CCU-Status und die letzten
+  Planungsversuche. Ein erfolgreicher Entwurf beendet weitere Versuche
+  für dieses Zieldatum.
+- Unter dem Tarifdiagramm teilen sich modellierter Haushaltsverbrauch,
+  Netzbezug des Haushalts (ohne Batterieladung) und gespeicherte
+  Energie dieselbe Zeitachse. Es sind Entwurfsschätzwerte, keine
+  Live-Messwerte.
+- **Standardmäßig wird nichts auf die CCU geschrieben.** In der
+  **MaxxiCharge**-Seitenleiste können Admins **Manual Apply**
+  aktivieren, um einen Entwurf zu prüfen und seinen Zeitplan an die
+  CCU zu senden. **Auto-apply** und **Pending-setting recovery reboot**
+  sind separate Einstellungen, beide standardmäßig deaktiviert und nur
+  bei aktivem Manual Apply verfügbar. Siehe
+  [Planer-Konfiguration](#planer-konfiguration).
+- Kosten sind **Schätzwerte**, keine Beträge aus deiner Stromabrechnung.
+  Der EPEX-Total-Price spiegelt die in Home Assistant konfigurierten
+  Aufschläge und Steuern wider und ist kein verifizierter
+  Endkundentarif.
 
-- Reads Maxxisun **app-cloud** history/telemetry read-only, exactly
-  like the existing recorder/probe CLI — you must explicitly consent
-  to read-only app-cloud access during setup.
-- Attempts one next-day draft per quarter hour from 15:15 through
-  22:45 Europe/Berlin. The admin-only **MaxxiCharge** sidebar shows the
-  proposed schedule, price/solar chart, CCU status and recent draft
-  attempts. A successful draft ends retries for that target date.
-- Below the tariff chart, modeled household demand, household grid use
-  (excluding battery charging), and battery energy share the same time
-  axis. These are draft estimates, not live measurements.
-- **Nothing is written to the CCU by default.** In the **MaxxiCharge**
-  sidebar, admins can enable **Manual Apply** to review a draft and
-  send its schedule to the CCU. **Auto-apply** and **pending-setting
-  recovery reboot** are separate settings, both off by default and
-  available only with Manual Apply enabled. See
-  [Panel configuration](#panel-configuration-section).
-- Costs are planner **estimates**, not billed costs; EPEX Total Price
-  reflects the surcharges/taxes you configured in Home Assistant and
-  is not a verified retail tariff.
+## Erstinstallation
 
-## Files you provide (private, under HA config)
+### 1. Voraussetzungen prüfen
 
-The integration uses `<HA config>/.maxxi_tariff_planner/` with
-owner-only (`0700`) directories:
+- Die **originale MaxxiCharge CCU V2** und Zugang zu ihrem
+  Maxxisun-App-Konto.
+- Eine **Maxxisun-App-Client-Kennung**, die für den App-Cloud-Zugriff
+  berechtigt ist. Sie ist von der Konto-E-Mail und dem
+  Bestätigungscode getrennt. Die Integration liefert keine Kennung mit
+  und stellt auch keine aus. Wenn du keine hast, frage bei Maxxisun
+  nach einem unterstützten Zugang. Ohne Kennung kann der Planer keine
+  Verbindung zur App-Cloud aufbauen.
+- Home Assistant **2026.11.0 oder neuer**, auf **EUR** eingestellt.
+- [Forecast.Solar](https://www.home-assistant.io/integrations/forecast_solar/)
+  für die PV-Anlage konfiguriert, mit verfügbarer Aktion
+  `forecast_solar.get_forecast`.
+- Ein EPEX-Spot-**Total-Price**-Sensor auf Energy-Charts-Basis für
+  **DE-LU** mit **15-Minuten**-Preisen, zum Beispiel aus
+  [ha_epex_spot](https://github.com/mampfes/ha_epex_spot). Konfiguriere
+  deine Aufschläge und Steuern in dieser Integration.
+- Shell-Zugang mit Python 3 zum
+  Home-Assistant-Konfigurationsverzeichnis (das Verzeichnis mit
+  `configuration.yaml`). Führe die Befehle für private Dateien und die
+  Anmeldung als das Konto aus, unter dem Home Assistant läuft.
 
+### 2. MaxxiCharge Tariff Planner von GitHub installieren
+
+Wähle eine Methode:
+
+- **HACS:** Öffne **HACS > Custom repositories** (im Menü), füge
+  `https://github.com/sstelmasik/maxxi-tariff-planner-ha` als
+  **Integration** hinzu. Suche anschließend nach **MaxxiCharge Tariff
+  Planner** und lade die Integration herunter.
+- **Manuell:** Lade das [GitHub-Quellarchiv](https://github.com/sstelmasik/maxxi-tariff-planner-ha/archive/refs/heads/main.zip)
+  herunter und entpacke es. Kopiere den Ordner
+  `custom_components/maxxi_tariff_planner/` in das
+  `custom_components/`-Verzeichnis von Home Assistant, sodass
+  `manifest.json` innerhalb von
+  `custom_components/maxxi_tariff_planner/` liegt.
+
+### 3. Private Konfiguration erstellen
+
+Setze `HA_CONFIG` auf dein tatsächliches
+Home-Assistant-Konfigurationsverzeichnis (zum Beispiel `/config` im
+Home-Assistant-Container). Verwende echte Pfade, keine Symlinks.
+Führe in derselben Shell aus:
+
+```sh
+HA_CONFIG=/path/to/home-assistant/config
+PRIVATE="$HA_CONFIG/.maxxi_tariff_planner"
+umask 077
+install -d -m 0700 "$PRIVATE" "$PRIVATE/config" "$PRIVATE/data" \
+  "$PRIVATE/data/daily-drafts" "$PRIVATE/data/reviews"
 ```
-.maxxi_tariff_planner/
-├── config/
-│   ├── planner-inputs.json   # required, version 3, mode 0600
-│   ├── app-client-api-key    # required, mode 0600
-│   ├── session.json          # required, mode 0600 (confirmed session)
-│   └── runtime.json          # optional, created by the panel
-└── data/
-    ├── recordings.sqlite3    # required for drafts (see below)
-    ├── history.sqlite3       # optional history cache
-    ├── daily-drafts/
-    └── reviews/
-```
 
-- `planner-inputs.json` must be a **version 3** document (EPEX Spot /
-  Energy-Charts, `market_area DE-LU`, `price_interval_minutes 15`,
-  `price_entity_id` = your **Total Price** sensor, e.g.
-  `sensor.epex_spot_data_total_price` from the `mampfes/ha_epex_spot`
-  integration). `ha_url`/`allow_http` are retained for core
-  compatibility; the native reader ignores them and uses HA APIs.
-  **No HA token file is needed or read.**
-- `recordings.sqlite3` must contain rows for **exactly one device**
-  before drafts can be generated — the load forecaster derives the
-  device and history from it. A missing, empty or multi-device
-  database is reported as `local_setup_or_input_error`; insufficient
-  usable history is reported as `forecast_unavailable`. Reuse an
-  existing recordings database for that device or let Home Assistant
-  collect enough data after setup. Importing app history alone does
-  not seed this database.
-
-### Example `planner-inputs.json`
-
-Save this as `config/planner-inputs.json` in the private directory,
-not in the checkout. Replace the sensor and Forecast.Solar config
-entry ID with yours, and set the battery and PV values for your system.
-For example, in Home Assistant's **Developer tools > Template**,
-`{{ config_entry_id('sensor.your_forecast_solar_sensor') }}` gives the
-entry ID for a sensor belonging to that Forecast.Solar installation.
+Lege `$PRIVATE/config/app-client-api-key` mit deiner
+App-Client-Kennung als einziger Zeile an. Speichere das untenstehende
+Beispiel als `$PRIVATE/config/planner-inputs.json`, ersetze dann den
+Preis-Sensor und die Forecast.Solar-Eintrags-ID und passe die
+Batteriegrenzen und PV-Werte an dein System an. Um die
+Forecast.Solar-Eintrags-ID zu finden, führe
+`{{ config_entry_id('sensor.your_forecast_solar_sensor') }}` in
+**Entwicklerwerkzeuge > Template** mit einem deiner
+Forecast.Solar-Sensoren aus.
 
 ```json
 {
@@ -118,223 +140,198 @@ entry ID for a sensor belonging to that Forecast.Solar installation.
 }
 ```
 
-## Installation
-
-### Manual
-
-1. From a checkout or extracted source archive, copy only
-   `custom_components/maxxi_tariff_planner` into your Home Assistant
-   `custom_components/` directory. Do not upload the ZIP through
-   **Add integration**.
-2. Create the private directories and prepare the three required files
-   as described in [Bootstrap](#bootstrap-for-fresh-users-no-saved-session-yet).
-3. Restart Home Assistant.
-4. **Settings → Devices & services → Add integration → MaxxiCharge
-   Tariff Planner**, tick the read-only app-cloud consent, submit.
-
-   <img src="docs/screenshots/setup-read-only-consent.png" alt="MaxxiCharge setup dialog with the read-only app-cloud consent checkbox" width="480">
-
-5. A **MaxxiCharge** sidebar entry appears (admins only).
-
-   ![MaxxiCharge Tariff Planner with an installed integration entry](docs/screenshots/setup-complete.png)
-
-### HACS (custom repository)
-
-Use the manual install if HACS cannot fetch the repository (for
-example, from a private checkout). For a repository HACS can fetch,
-add its URL as a custom repository of type **Integration** and install
-it. Prepare the private files, restart Home Assistant, then add the
-integration as in the manual steps. `hacs.json` sets Home Assistant
-2026.11.0 as the minimum.
-
-### Update an existing Docker install
-
-From the updated checkout on the Docker host, copy the integration
-files and restart Home Assistant. Replace `homeassistant` with your
-container name if needed:
+Stelle sicher, dass beide Dateien dem Konto gehören, unter dem Home
+Assistant läuft:
 
 ```sh
-docker cp custom_components/maxxi_tariff_planner/. \
-  homeassistant:/config/custom_components/maxxi_tariff_planner/ &&
-docker restart homeassistant
+chmod 0600 "$PRIVATE/config/app-client-api-key" "$PRIVATE/config/planner-inputs.json"
 ```
 
-If the checkout is on another machine, transfer the integration folder
-first and use its path as the source. Leave
-`/config/.maxxi_tariff_planner/` untouched; it contains the private
-configuration, recordings and attempt history. If the panel still
-looks unchanged after the restart, hard-refresh the browser tab. The
-panel's **Refresh** button only reloads planner data.
+Halte diese Dateien aus dem Repository heraus. `ha_url` und
+`allow_http` sind Schemafelder; die Integration liest
+Home-Assistant-Daten über die internen APIs. Es wird kein
+Home-Assistant-Token benötigt.
 
-### Offline verification caveat
+### 4. Sitzung für den lesenden App-Cloud-Zugriff erstellen
 
-From the checkout root, run the offline suite without a Home Assistant
-instance or device connection:
+Führe den Anmeldebefehl mit der installierten Integration aus. Er
+kontaktiert die Maxxisun-App-Cloud, schreibt aber nicht auf die CCU:
 
 ```sh
-PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -v
-```
-
-The tests use Home Assistant stand-ins. To see the admin panel or verify
-an actual installation, run the integration in Home Assistant.
-
-## Bootstrap for fresh users (no saved session yet)
-
-On the Home Assistant host or a Linux environment that can access
-its configuration directory, set `HA_CONFIG` to the actual path.
-Run the setup as the account that owns the private files in Home
-Assistant. Use real paths, not symlinks. Create the directories:
-
-```sh
-HA_CONFIG=/path/to/home-assistant/config
-PRIVATE="$HA_CONFIG/.maxxi_tariff_planner"
-umask 077
-install -d -m 0700 "$PRIVATE" "$PRIVATE/config" "$PRIVATE/data" \
-  "$PRIVATE/data/daily-drafts" "$PRIVATE/data/reviews"
-```
-
-Save your version-3 configuration as `$PRIVATE/config/planner-inputs.json`
-and put your own app-client identity in `$PRIVATE/config/app-client-api-key`.
-The identity is not included in this repository. Both files must be
-owned by the account Home Assistant runs as and have mode `0600`.
-
-If you do not already have a confirmed session for that identity, run
-this from the **checkout root**, with the same `PRIVATE` path as above.
-The bundled CLI runs without Home Assistant or a separate checkout:
-
-```sh
-PYTHONPATH="$PWD/custom_components/maxxi_tariff_planner" \
+PYTHONPATH="$HA_CONFIG/custom_components/maxxi_tariff_planner" \
   python3 -m core probe-energy --allow-live \
   --api-key-file "$PRIVATE/config/app-client-api-key" \
   --session-file "$PRIVATE/config/session.json"
 ```
 
-The command contacts the app cloud. On a fresh login, enter your
-account email and the confirmation code when prompted, and select your
-CCU if asked. The confirmed session is stored in `session.json`
-(`0600`, not encrypted). Do not share the terminal output or private files.
+Gib deine Maxxisun-Konto-E-Mail und den Bestätigungscode ein und
+wähle bei Aufforderung deine CCU aus. Der Befehl legt `session.json`
+an. Nur der Dateieigentümer hat Zugriff (`0600`); die Datei ist
+nicht verschlüsselt. Gib
+private Dateien oder eine Terminal-Aufzeichnung der Anmeldung nicht
+weiter.
 
-After adding the integration, its read-only recorder runs once a minute.
-Confirm that the panel shows `record ok`, then let it accumulate usable
-consumption data for one device. A new install will not necessarily
-have a draft on its first day.
+### 5. Integration in Home Assistant hinzufügen
 
-If you already have a backup of `recordings.sqlite3` for this device,
-restore it to the private `data/` directory before adding the
-integration, or while its recorder is stopped. Use a consistent
-SQLite backup. `history.sqlite3` is an optional app-history cache;
-it does not replace recordings. Do not restore old drafts, reviews or
-apply jobs as part of setup. Verify that any reused configuration
-points to the current EPEX Total Price sensor and active Forecast.Solar
-entries in this Home Assistant instance. Keep CCU control off until
-recording and draft generation work, and do not let another automation
-write the CCU schedule at the same time.
+Starte Home Assistant neu. Wähle unter **Einstellungen > Geräte und
+Dienste > Integration hinzufügen** die Option **MaxxiCharge Tariff
+Planner** und bestätige die Einwilligung zum lesenden
+App-Cloud-Zugriff, um die Einrichtung abzuschließen.
 
-## Recent draft attempts
+<img src="docs/screenshots/setup-read-only-consent.png" alt="MaxxiCharge-Einrichtungsdialog mit dem Zustimmungskästchen für den lesenden App-Cloud-Zugriff" width="480">
 
-Expand **Recent draft attempts** in the admin sidebar panel to see
-the last 10 completed attempts, newest first, with Berlin timestamps,
-target dates, and outcomes. **Refresh** updates the list without
-running the planner. Input failures show missing price/solar interval
-counts or a sanitized error type and code location when available.
-Earlier attempts may have no saved diagnostic.
+Öffne **MaxxiCharge** in der Seitenleiste, während du als
+Administrator angemeldet bist.
 
-If the panel says `No draft for tomorrow yet`, check the newest attempt
-before changing settings. For missing intervals, check the EPEX Total
-Price series and the Forecast.Solar forecast. A successful recording
-cycle does not mean those planning inputs are ready.
+![MaxxiCharge Tariff Planner mit einem eingerichteten Integrationseintrag](docs/screenshots/setup-complete.png)
 
-The native Home Assistant integration checks that
-`forecast_solar.get_forecast` is registered, not that its UI description
-lists a particular set of fields. You can test the read-only action in
-**Developer Tools → Actions**. Select the configured Forecast.Solar
-entry and request an hourly forecast; a successful response contains
-`wh_period`. The planner still validates the returned data.
+### 6. Auf den ersten Entwurf warten
 
-## Panel configuration section
+Die Integration beginnt, den Haushaltsverbrauch einmal pro Minute
+aufzuzeichnen, und legt ihre eigene `data/recordings.sqlite3` an.
+Prüfe in der Seitenleiste auf `record ok` und lasse Home Assistant
+laufen, damit sie Verlaufsdaten für die ausgewählte CCU sammeln kann.
+Bei einer Neuinstallation braucht der Planer nutzbare Messwerte vom
+Vortag, also erwarte am ersten Tag keinen Entwurf. Sobald genug
+Verlauf sowie die benötigten Preise und die Solarprognose vorliegen,
+erscheint der erste Entwurf im Planungsfenster am Nachmittag oder
+Abend (15:15-22:45 Uhr Europe/Berlin).
 
-The collapsible **Planner configuration** section edits every legal
-version-3 key (advanced JSON) plus quick controls for the end-of-day
-SOC target and the solar forecast bias factor (`pv.forecast_bias_factor`,
-`(0,2]`, default `1.0` neutral — a provisional estimate applied once
-per hourly Wh, separate from `energy_factor`; missing PV stays
-unknown). Saving writes `planner-inputs.json` atomically and only
-when the shown revision is unchanged (stale → refresh and retry).
-Transport fields cannot be overridden.
+Entwürfe lassen sich bei abgeschalteter CCU-Steuerung prüfen. Falls
+kein Entwurf erscheint, siehe
+[Letzte Planungsversuche](#letzte-planungsversuche).
 
-CCU control is optional. In the **MaxxiCharge** sidebar:
+## Letzte Planungsversuche
 
-- **Manual Apply:** Turn on **Enable manual Apply to the CCU** in
-  **Planner configuration** and confirm the change. **Apply to CCU**
-  sends the reviewed schedule after checking the draft, the supported
-  original CCU V2 firmware, and whether the change would interrupt an
-  active window or alter the rest of today's schedule. The saved time
-  plan repeats daily until replaced. Manual Apply can perform a guarded
-  reboot if the new schedule remains pending during verification.
-- **Auto-apply:** With Manual Apply enabled, select **Enable auto-apply**
-  and click **Save preference**. The preference is saved and defaults
-  to off. If enabled before 23:48 Europe/Berlin, Home Assistant queues
-  the untouched draft for the next day during that minute. Saving an
-  edit or skipping the draft prevents auto-apply. A missed window is
-  not retried later.
-- **Pending-setting recovery reboot:** This separate opt-in also
-  requires Manual Apply. When repeated draft attempts are blocked by
-  pending CCU settings, Home Assistant can attempt one guarded reboot
-  per Europe/Berlin planning day. That reboot can apply **any** pending
-  CCU settings, not just schedule changes.
+Klappe **Recent draft attempts** im Admin-Seitenleisten-Panel auf, um
+die letzten 10 abgeschlossenen Versuche zu sehen — neueste zuerst,
+mit Berliner Zeitstempeln, Zieldaten und Ergebnissen. **Refresh**
+aktualisiert die Liste, ohne den Planer auszuführen. Eingabefehler
+zeigen die Anzahl fehlender Preis-/Solarintervalle oder einen
+bereinigten Fehlertyp mit Codestelle, sofern verfügbar. Ältere
+Versuche haben eventuell keine gespeicherte Diagnose.
 
-Saving settings never queues a write by itself. **Edit** and **Skip**
-record a review without sending anything to the CCU.
+Wenn das Panel `No draft for tomorrow yet` meldet, prüfe vor dem
+Ändern von Einstellungen den neuesten Versuch. Bei fehlenden
+Intervallen prüfe die EPEX-Total-Price-Reihe und die
+Forecast.Solar-Prognose. Ein erfolgreicher Aufzeichnungszyklus
+bedeutet nicht, dass diese Planungseingaben bereitstehen.
 
-### Planner field reference (version 3)
+Die native Home-Assistant-Integration prüft, ob
+`forecast_solar.get_forecast` registriert ist — nicht, ob die
+UI-Beschreibung eine bestimmte Feldmenge auflistet. Du kannst die
+lesende Aktion in **Entwicklerwerkzeuge → Aktionen** testen: Wähle
+den konfigurierten Forecast.Solar-Eintrag und fordere eine
+Stundenprognose an; eine erfolgreiche Antwort enthält `wh_period`.
+Der Planer validiert die zurückgegebenen Daten trotzdem.
 
-Every key below lives in `config/planner-inputs.json` and can be
-edited through the panel's advanced JSON or the quick controls.
-Provider-side settings — EPEX surcharges/taxes inside the price
-sensor and PV array geometry — are owned by the respective Home
-Assistant integrations (e.g. EPEX Spot, Forecast.Solar) and are
-**not** part of this document.
+## Planer-Konfiguration
 
-| Key | Meaning | Bounds / values |
+Der einklappbare Bereich **Planner configuration** bearbeitet jeden
+erlaubten Version-3-Schlüssel (erweitertes JSON) plus Schnellfelder
+für das Ladezustandsziel (SOC) am Tagesende und den
+Solarprognose-Biasfaktor (`pv.forecast_bias_factor`, `(0,2]`,
+Standard `1.0` neutral — eine vorläufige Schätzung, einmalig je
+Stunden-Wh angewendet, getrennt von `energy_factor`; fehlende PV
+bleibt unbekannt). Speichern schreibt `planner-inputs.json` atomar
+und nur, wenn die angezeigte Revision unverändert ist (veraltet →
+aktualisieren und erneut versuchen). Transportfelder lassen sich
+nicht überschreiben.
+
+Die CCU-Steuerung ist optional. In der **MaxxiCharge**-Seitenleiste:
+
+- **Manual Apply:** Schalte **Enable manual Apply to the CCU** in
+  **Planner configuration** ein und bestätige die Änderung.
+  **Apply to CCU** prüft vor dem Senden den Entwurf und ob die CCU eine
+  unterstützte Firmware für die originale CCU V2 nutzt. Die Änderung
+  darf weder ein aktives Zeitfenster unterbrechen noch den restlichen
+  Zeitplan für heute verändern. Der gespeicherte Zeitplan
+  wiederholt sich täglich, bis er ersetzt wird. Manual Apply kann
+  einen abgesicherten Neustart ausführen, falls der neue Zeitplan bei
+  der Verifikation ausstehend bleibt.
+- **Auto-apply:** Wähle bei aktivem Manual Apply **Enable
+  auto-apply** und klicke **Save preference**. Die Einstellung wird
+  gespeichert und ist standardmäßig aus. Falls vor 23:48 Uhr
+  (Europe/Berlin) aktiviert, stellt Home Assistant den unveränderten
+  Entwurf für den nächsten Tag in dieser Minute zur Übernahme bereit.
+  Wenn du eine Änderung über **Edit** speicherst oder den Entwurf über
+  **Skip** überspringst, wird er nicht automatisch übernommen.
+  Ein verpasstes Zeitfenster wird nicht nachgeholt.
+- **Pending-setting recovery reboot:** Dieses separate Opt-in
+  erfordert ebenfalls Manual Apply. Wenn wiederholte
+  Planungsversuche durch ausstehende CCU-Einstellungen blockiert
+  sind, kann Home Assistant einen abgesicherten Neustart pro
+  Europe/Berlin-Planungstag versuchen. Dieser Neustart kann
+  **beliebige** ausstehende CCU-Einstellungen anwenden, nicht nur
+  Zeitplanänderungen.
+
+Das Speichern von Einstellungen löst für sich genommen keinen
+Schreibvorgang aus. **Edit** und **Skip** speichern nur deine
+Entscheidung, ohne etwas an die CCU zu senden.
+
+### Konfigurationsfelder (Version 3)
+
+Jeder Schlüssel unten liegt in `config/planner-inputs.json` und lässt
+sich über das erweiterte JSON des Panels oder die Schnellfelder
+bearbeiten. Einstellungen auf Anbieterseite — EPEX-Aufschläge und
+-Steuern im Preis-Sensor sowie die Geometrie der PV-Anlage — gehören
+den jeweiligen Home-Assistant-Integrationen (z. B. EPEX Spot,
+Forecast.Solar) und sind **nicht** Teil dieses Dokuments.
+
+| Schlüssel | Bedeutung | Grenzen / Werte |
 | --- | --- | --- |
-| `version` | Config schema version | must be `3` |
-| `price_entity_id` | EPEX **Total Price** sensor entity | `sensor.*` |
-| `price_provider` | Price source identifier | `epex_spot_energy_charts` |
-| `market_area` | EPEX delivery area | `DE-LU` |
-| `price_interval_minutes` | Sensor interval | `15` |
-| `forecast_solar_entries` | Forecast.Solar config entry IDs | non-empty list |
-| `pv_entries_are_disjoint` | PV entries share no panels | `true` |
-| `no_hold_periods` | Optional times where hold is banned | list of HH:MM ranges |
-| `ha_url`, `allow_http` | Transport only, kept for core compatibility | retained; not editable in UI |
-| `battery.usable_capacity_kwh` | Usable DC capacity | `> 0` |
-| `battery.reserve_kwh` | Energy reserve | `0 … usable_capacity_kwh` |
-| `battery.charge_efficiency` / `discharge_efficiency` | Round-trip parts | `(0, 1]` |
-| `battery.max_discharge_w` / `max_battery_charge_w` | DC power limits | `> 0` |
-| `battery.max_grid_charge_w` | AC grid-charge limit | `0 …` core `MAX_GRID_CHARGE_W` |
-| `battery.soc_basis` | SOC interpretation | `fraction_of_usable_capacity_assumption` |
-| `battery.initial_energy_timing` | Initial-energy hold | `hold_received_soc_until_forecast_start` |
-| `battery.max_initial_offset_seconds` | Receipt-vs-start tolerance | `0 … 3600` |
-| `battery.end_soc_target_percent` | Optional end-of-day SOC target | `0 … 100` (v3 only) |
-| `battery.state_source` + `capacity_basis` + `reserve_soc_percent` | Optional app-reported storage variant | `app_reported_storage`; capacity `reported_capacity_as_usable_assumption`; timing `hold_received_storage_energy_until_forecast_start`; reserve `0 … 100` (v3 only, replaces the explicit battery keys) |
-| `pv.energy_basis` | PV energy interpretation | `ac_equivalent_assumption` |
-| `pv.energy_factor` | AC conversion/loss factor | `(0, 1]` |
-| `pv.forecast_bias_factor` | Optional solar-forecast correction | `(0, 2]`, default `1.0` neutral (v3 only) |
-| `pv.night_zero_basis` + `pv.ha_home_matches_pv_site` | Optional modelled PV night zero | `ha_home_full_hour_below_minus_2_degrees_assumption` or `ha_home_full_quarter_below_minus_2_degrees_assumption`; site match `true` (v3 only) |
-| `pv.site_shading_zero_assumption` | Optional shading model | opt-in value (v3 only) |
+| `version` | Konfigurationsschema-Version | muss `3` sein |
+| `price_entity_id` | EPEX-**Total-Price**-Sensor-Entität | `sensor.*` |
+| `price_provider` | Kennung der Preisquelle | `epex_spot_energy_charts` |
+| `market_area` | EPEX-Liefergebiet | `DE-LU` |
+| `price_interval_minutes` | Sensorintervall | `15` |
+| `forecast_solar_entries` | Forecast.Solar-Konfigurationseintrags-IDs | nicht leere Liste |
+| `pv_entries_are_disjoint` | PV-Einträge teilen keine Module | `true` |
+| `no_hold_periods` | Optionale Zeiten ohne Haltefenster | Liste von HH:MM-Bereichen |
+| `ha_url`, `allow_http` | Nur Transport, aus Kompatibilität mit dem Kern beibehalten | beibehalten; nicht in der UI editierbar |
+| `battery.usable_capacity_kwh` | Nutzbare DC-Kapazität | `> 0` |
+| `battery.reserve_kwh` | Energiereserve | `0 … usable_capacity_kwh` |
+| `battery.charge_efficiency` / `discharge_efficiency` | Wirkungsgradanteile | `(0, 1]` |
+| `battery.max_discharge_w` / `max_battery_charge_w` | DC-Leistungsgrenzen | `> 0` |
+| `battery.max_grid_charge_w` | AC-Netzladegrenze | `0 …` Kern-`MAX_GRID_CHARGE_W` |
+| `battery.soc_basis` | SOC-Interpretation | `fraction_of_usable_capacity_assumption` |
+| `battery.initial_energy_timing` | Halten der Anfangsenergie | `hold_received_soc_until_forecast_start` |
+| `battery.max_initial_offset_seconds` | Toleranz Empfang-gegen-Start | `0 … 3600` |
+| `battery.end_soc_target_percent` | Optionales Ladezustandsziel (SOC) am Tagesende | `0 … 100` (nur v3) |
+| `battery.state_source` + `capacity_basis` + `reserve_soc_percent` | Optionale app-gemeldete Speichervariante | `app_reported_storage`; Kapazität `reported_capacity_as_usable_assumption`; Zeitpunkt `hold_received_storage_energy_until_forecast_start`; Reserve `0 … 100` (nur v3, ersetzt die expliziten Batterieschlüssel) |
+| `pv.energy_basis` | Interpretation der PV-Energie | `ac_equivalent_assumption` |
+| `pv.energy_factor` | AC-Umrechnungs-/Verlustfaktor | `(0, 1]` |
+| `pv.forecast_bias_factor` | Optionale Korrektur der Solarprognose | `(0, 2]`, Standard `1.0` neutral (nur v3) |
+| `pv.night_zero_basis` + `pv.ha_home_matches_pv_site` | Optionale modellierte PV-Nacht-Null | `ha_home_full_hour_below_minus_2_degrees_assumption` oder `ha_home_full_quarter_below_minus_2_degrees_assumption`; Standortübereinstimmung `true` (nur v3) |
+| `pv.site_shading_zero_assumption` | Optionales Verschattungsmodell | Opt-in-Wert (nur v3) |
 
-Exact defaults/bounds come from the vendored core validator
-(`core/planning_inputs.py`); the panel shows the current document, so
-you always edit what is actually in force.
+Genaue Standardwerte und Grenzen kommen aus dem mitgelieferten
+Kern-Validator (`core/planning_inputs.py`); das Panel zeigt das
+aktuelle Dokument, sodass du immer die tatsächlich geltenden Werte
+bearbeitest.
 
-## License and affiliation
+## Offline-Tests
 
-The project code in this repository, including the bundled planner core,
-is licensed under the [GNU Affero General Public License, version 3
-only](LICENSE) (`AGPL-3.0-only`). This notice applies to this repository;
-it does not change the license of the separate MaxxiChargeV2 project.
+Führe vom Checkout-Root die Offline-Suite ohne
+Home-Assistant-Instanz oder Geräteverbindung aus:
 
-This project is unofficial and is not affiliated with or endorsed by
-Maxxihandel GmbH or Maxxisun. Product names identify compatibility only.
-The software license does not grant rights to third-party software,
-trademarks, APIs or credentials. Keep credentials, device data and
-private runtime files out of version control.
+```sh
+PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -v
+```
+
+Die Tests verwenden Home-Assistant-Platzhalter. Um das Admin-Panel zu
+sehen oder eine tatsächliche Installation zu verifizieren, führe die
+Integration in Home Assistant aus.
+
+## Lizenz und Herstellerbezug
+
+Der Projektcode in diesem Repository, einschließlich des
+mitgelieferten Planer-Kerns, steht unter der [GNU Affero General
+Public License](LICENSE), ausschließlich Version 3 (`AGPL-3.0-only`).
+
+Dieses Projekt ist inoffiziell und steht in keiner Verbindung zu
+Maxxihandel GmbH oder Maxxisun und wird von diesen nicht
+unterstützt. Produktnamen kennzeichnen nur Kompatibilität. Die
+Softwarelizenz gewährt keine Rechte an Software, Marken, APIs oder
+Zugangsdaten Dritter. Halte Zugangsdaten, Gerätedaten und private
+Laufzeitdateien aus der Versionskontrolle heraus.
